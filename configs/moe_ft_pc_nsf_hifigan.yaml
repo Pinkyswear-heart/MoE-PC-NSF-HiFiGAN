@@ -1,0 +1,83 @@
+# MoE-PC-NSF-HiFiGAN 预训练微调（Zero-Init Residual Upcycling）配置
+# 适合下载 OpenVPI 官方 44.1k PC-NSF-HiFiGAN 权重后快速验证 MoE 增益
+base_config:
+  - configs/moe_nsf_hifigan.yaml
+
+# 数据增强：仅保留无损 pc_aug 与 volume_aug，关闭在线重采样 key_aug
+pc_aug: true
+pc_aug_rate: 0.25
+pc_aug_key: 12
+
+volume_aug: true
+volume_aug_prob: 0.5
+
+key_aug: false
+key_aug_prob: 0.0
+aug_min: 1.0
+aug_max: 1.0
+
+model_args:
+  mini_nsf: true
+  noise_sigma: 0.0
+  upsample_rates: [8, 8, 2, 2, 2]
+  upsample_kernel_sizes: [16, 16, 4, 4, 4]
+  upsample_initial_channel: 512
+  resblock_kernel_sizes: [3, 7, 11]
+  resblock_dilation_sizes: [[1, 3, 5], [1, 3, 5], [1, 3, 5]]
+  discriminator_periods: [3, 5, 7, 11, 17, 23, 37]
+  resblock: "1"
+
+  # V1 零残差初始化：第 0 步输出 100% 等价原版预训练声码器，零冲击接管
+  use_pre_moe: true
+  moe_num_layers: 2
+  moe_num_experts: 6
+  moe_top_k: 2
+  moe_shared_hidden: 512
+  moe_expert_hidden: 512
+  moe_kernel_size: 7
+  moe_init_scale: 0.0
+
+  # 若想同时测试 V2（会自动把静态 ResBlock 卷积核 Upcycle 到专家里），将此项改为 1 或 2
+  dynamic_conv_stages: 0
+  dynamic_num_experts: 4
+  use_source_gate: false
+
+# MoE 辅助损失权重（零残差微调阶段适度放宽约束，允许专家明显分化）
+moe_lb_weight: 0.002       # 守住防坍塌底线，但不强迫完全均分
+moe_z_weight: 0.00001      # 仅防极端 logits 爆炸，不把 logits 压回 0
+moe_smooth_weight: 0.001   # 轻度浊音平滑，保留清晰路由切换
+
+# 预训练微调无需跳过判别器，使用差分学习率（主干 1e-5 细调，新增 MoE 层 25x = 2.5e-4 加速分化）
+moe_aux_warmup_steps: 0
+moe_lr_scale: 25.0
+
+discriminate_optimizer_args:
+  optimizer_cls: torch.optim.AdamW
+  lr: 0.00001
+  beta1: 0.8
+  beta2: 0.99
+  weight_decay: 0.0001
+
+generater_optimizer_args:
+  optimizer_cls: torch.optim.AdamW
+  lr: 0.00001
+  beta1: 0.8
+  beta2: 0.99
+  weight_decay: 0.0001
+
+batch_size: 4
+crop_mel_frames: 32
+val_check_interval: 500    # 每 1,000 显示步（实际 500 次更新）验证一次，精细防过拟合
+num_ckpt_keep: 8
+max_updates: 8000          # 硬安全上限，防止单歌手小数据跑过头过拟合
+
+# 请将官方预训练权重放到 ../pretrained/ 下并修改此路径
+finetune_enabled: true
+finetune_ckpt_path: ../pretrained/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.ckpt
+finetune_ignored_params: []
+finetune_strict_shapes: false
+
+# 少量数据（如 5h Opencpop）微调推荐冻结已预训练好的 discriminator.mpd 防止过拟合
+freezing_enabled: true
+frozen_params:
+  - discriminator.mpd

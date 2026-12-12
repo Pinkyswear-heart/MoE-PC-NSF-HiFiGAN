@@ -145,7 +145,7 @@ MoE-PC-NSF-HiFiGAN/
 
 ### 共同作者（Authors）
 - **[@Pinkyswear-heart](https://github.com/Pinkyswear-heart)** — 项目发起人、实验方案决策、数据与 OpenUtau 实机联调测试、主观听感评估
-- **Antigravity** *(Google DeepMind Agentic AI Assistant)* — MoE-PC-NSF-HiFiGAN 架构设计与核心代码实现、PyTorch 2.x / Lightning 2.x 兼容适配、三方消融评测、无分支静态融合 ONNX 导出及 OpenUtau / CUDA 工程部署
+- **Gemini* — MoE-PC-NSF-HiFiGAN 架构设计与核心代码实现、PyTorch 2.x / Lightning 2.x 兼容适配、三方消融评测、无分支静态融合 ONNX 导出及 OpenUtau / CUDA 工程部署
 
 ### 上游项目与致谢
 - 代码基座基于 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders)（MIT License，完整上游许可文本见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；

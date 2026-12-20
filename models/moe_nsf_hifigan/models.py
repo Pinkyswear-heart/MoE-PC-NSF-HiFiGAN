@@ -57,6 +57,9 @@ class MoEGenerator(nn.Module):
         self.moe_expert_hidden = getattr(h, "moe_expert_hidden", h.upsample_initial_channel)
         self.moe_kernel_size = getattr(h, "moe_kernel_size", 7)
         self.moe_init_scale = getattr(h, "moe_init_scale", 0.0)
+        self.moe_guidance_dim = getattr(h, "moe_guidance_dim", 0)
+        self.moe_guidance_dropout = getattr(h, "moe_guidance_dropout", 0.2)
+        self.moe_context_dilation = getattr(h, "moe_context_dilation", 0)
 
         self.dynamic_conv_stages = getattr(h, "dynamic_conv_stages", 0)
         self.dynamic_num_experts = getattr(h, "dynamic_num_experts", 4)
@@ -92,6 +95,9 @@ class MoEGenerator(nn.Module):
                         top_k=self.moe_top_k,
                         kernel_size=self.moe_kernel_size,
                         init_scale=self.moe_init_scale,
+                        guidance_dim=self.moe_guidance_dim,
+                        guidance_dropout=self.moe_guidance_dropout,
+                        context_dilation=self.moe_context_dilation,
                     )
                 )
 
@@ -220,6 +226,7 @@ class MoEGenerator(nn.Module):
         x: torch.Tensor,
         f0: torch.Tensor,
         voiced: Optional[torch.Tensor] = None,
+        guidance: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """
         Args:
@@ -227,6 +234,7 @@ class MoEGenerator(nn.Module):
             f0: Fundamental frequency in Hz (B, T)
             voiced: Optional voiced mask (B, T) with 1.0 = voiced, 0.0 = unvoiced.
                     Kept optional so standard ``generator(mel, f0)`` inference works seamlessly.
+            guidance: Optional Renderer Guidance G-Buffer (B, T, moe_guidance_dim).
         """
         if self.mini_nsf:
             har_source = self.fastsinegen(f0)
@@ -237,10 +245,10 @@ class MoEGenerator(nn.Module):
         if self.noise_sigma is not None and self.noise_sigma > 0:
             x = x + self.noise_sigma * torch.randn_like(x)
 
-        # V1: Frame-level Acoustic-Guided MoE
+        # v1.0 / v1.1-Guided: Frame-level Acoustic / Renderer-Guided MoE
         in_onnx = torch.onnx.is_in_onnx_export()
         for moe_block in self.pre_moe:
-            x, aux = moe_block(x, f0, voiced=voiced)
+            x, aux = moe_block(x, f0, voiced=voiced, guidance=guidance)
             if not in_onnx:
                 self._record_aux(aux)
 

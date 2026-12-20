@@ -2,11 +2,12 @@
 
 > **基于 PC-NSF-HiFiGAN 的声学引导混合专家（MoE）歌声声码器架构改进与 OpenUtau 端到端部署**
 
+[![Version](https://img.shields.io/badge/Version-v1.1.0-purple)](https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN/releases)
 [![Base](https://img.shields.io/badge/Base-OpenVPI%20SingingVocoders-blue)](https://github.com/openvpi/SingingVocoders)
 [![Audio](https://img.shields.io/badge/Audio-44.1kHz%20%7C%20128--bin%20Mel%20%7C%20hop%20512-brightgreen)]()
-[![Deploy](https://img.shields.io/badge/OpenUtau-ONNX%20IR8%20%2F%20Opset%2015%20%2F%20CUDA-orange)]()
+[![Deploy](https://img.shields.io/badge/OpenUtau-DiffSinger%20%2B%20MoeSampler%20Resampler-orange)]()
 
-本项目以 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders) 与官方预训练底模 `pc_nsf_hifigan_44.1k_hop512_128bin_2025.02` 为基座，设计并实现了**帧级声学引导混合专家模块（`AcousticGuidedMoEBlock`）**、**零残差热启微调机制（Zero-Init Residual）**、**浊音掩码时序路由平滑正则**以及**无分支静态融合 ONNX 导出管线**，并通过严格的三方单变量消融实验（官方 0 步底模 vs 同条件 Dense 微调 vs MoE V1 微调）与 OpenUtau（CPU / CUDA）实机验证完成端到端落地。
+本项目以 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders) 与官方预训练底模 `pc_nsf_hifigan_44.1k_hop512_128bin_2025.02` 为基座，设计并实现了**帧级声学引导混合专家模块（`AcousticGuidedMoEBlock`）**、**零残差热启微调机制（Zero-Init Residual）**、**浊音掩码时序路由平滑正则**以及**无分支静态融合 ONNX 导出管线**，并在 **v1.1** 中进一步新增了**路径 B：渲染器声学 G-Buffer 引导（Renderer-Guided MoE）** 与配套纯 C# OpenUtau 经典重采样器 **`MoeSampler`**，完成 DiffSinger 声码器与经典 UTAU 重采样器双链路端到端落地。
 
 ---
 
@@ -75,6 +76,42 @@ flowchart LR
 
 ---
 
+## 二（续）、v1.1 新增：路径 B 渲染器引导 MoE 与 OpenUtau 重采样器 `MoeSampler`
+
+针对经典 UTAU 音源渲染中声码器无法感知“哪里被拉伸、哪里存在拼接缝”的问题，**v1.1** 在保持 v1.0 全部特性无损兼容的基础上，实现了**渲染器引导（Path B）**增量升级：
+
+### 1. 架构与训练增量
+- **6 通道声学引导 G-Buffer（`models/moe_nsf_hifigan/guidance.py`）**：渲染器逐帧向声码器传入 `delta_log_f0`、`pitch_shift`、`stretch_ratio`、`boundary_mask`、`breathiness`、`tension`。
+- **Zero-Init 无偏置引导门控 + 220ms 宽感受野空洞卷积接缝桥（`models/moe_nsf_hifigan/moe_layers.py`）**：新增 `router_guidance`、`guidance_film`、`guidance_gamma` 及 `context_dwconv(k=7, dilation=3) + context_pwconv + guidance_context_gate`（均采用 `Zero-Init, bias=False`），确保 `guidance=0`（`Mo0`）时严格无损回退至 v1.0（热启误差 `0.00e+00`），激活时跨接缝左右各 ~110ms 上下文协同修补。
+- **冻结主干定向修复训练（`scripts/train_path_b_repair.py`）**：从 v1.0 `step 5000` 无损热启，100% 冻结 GAN 预训练 HiFi-GAN 解码器，仅训练 `pre_moe`（`7.93M / 22.06M`）2,500 步（Opencpop 干净歌声 + 时间对齐 UTAU 拉伸/拼缝退化，Multi-Res STFT + 接缝加权 Mel-L1 + 帧间连续性损失）。
+- **纯 C#（.NET 10）OpenUtau 重采样器 `MoeSampler`（`openutau_resampler/MoeSampler/`）**：完整实现 OpenUtau `ExeResampler` 13 参数协议、`.yaml` 表情清单（`Mo` / `g` / `B` / `t` / `Mt` / `l`）、与 PyTorch 误差 $\le 5.7 \times 10^{-7}$ 的 Slaney Mel 提取、LRU 缓存以及常驻 CUDA 守护进程（`Socket.Poll` 零休眠唤醒 + `TCP_NODELAY`）。
+
+### 2. 四场景客观对比（20 首 Opencpop 验证集，↓ 越低越好）
+
+| 测试场景 | Official 2025.02 (`Mel-L1` / `MR-STFT`) | MoE v1.0 (`Mel-L1` / `MR-STFT`) | MoE v1.1 `Mo0` (`Mel-L1` / `MR-STFT`) | **MoE v1.1 `Mo100` (`Mel-L1` / `MR-STFT`)** | 受损区局部 L1 降幅 (vs Official) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **干净原声（Clean）** | `0.22441` / `0.84536` | `0.22807` / `0.84364` | `0.22649` / `0.83941` | **`0.22218`** / **`0.83814`** | `-1.00%`（反超官方） |
+| **纯拼接缝（Splice-Only）** | `0.25364` / `0.94715` | `0.25680` / `0.93326` | `0.25577` / `0.93144` | **`0.25019`** / **`0.92300`** | **`-3.07%`**（缝区） |
+| **纯元音拉伸 2x–4x** | `0.34293` / `1.03979` | `0.34538` / `1.03485` | `0.34372` / `1.03187` | **`0.32760`** / **`1.00817`** | **`-5.94%`**（高频 `-5.48%`） |
+| **拉伸 + 拼接叠加** | `0.35187` / `1.11135` | `0.35361` / `1.10132` | `0.35222` / `1.09867` | **`0.33595`** / **`1.04850`** | **`-5.97%`**（STFT `-5.66%`） |
+
+### 3. v1.1 推理效率实测（RTX 2080 Ti CUDA 12 + cuDNN 9 / CPU）
+
+| 运行环境 / 指标 | Official 2025.02 | MoE v1.0 | **MoE v1.1（Guided）** | 备注 |
+| :--- | :---: | :---: | :---: | :--- |
+| 参数量 / ONNX 体积（IR 8 / Opset 15） | `14.13 M` / `53.99 MB` | `21.50 M` / `82.13 MB` | **`22.06 M` / `84.28 MB`** | PyTorch 对齐误差 $\le 2.23 \times 10^{-6}$ |
+| OpenUtau ONNX CUDA（`5.0s` / `10.0s`） | `88.7 ms` / `170.0 ms` | `93.4 ms` / `179.2 ms` | **`92.1 ms` (`54.3x`) / `181.0 ms` (`55.2x`)** | 相对官方仅 `+3.9% ~ +6.5%` |
+| OpenUtau ONNX CPU（`5.0s`） | `1064.4 ms` (`4.7x`) | `1115.4 ms` (`4.5x`) | **`1112.0 ms` (`4.5x`)** | 相对官方仅 `+4.5%` |
+| `MoeSampler.exe` 纯守护计算（`0.5s` / `1.0s` / `2.0s`） | — | — | **`17.4 ms` / `23.9 ms` (`41.8x`) / `41.1 ms`** | 含 G-Buffer + ONNX CUDA + 写 WAV |
+| `MoeSampler.exe` 端到端 CLI（`1.0s` 命中缓存） | — | — | **`163 ~ 181 ms`** | 含单音符托管进程拉起固定开销 |
+
+> **v1.1 诚实听感与边界说明**：
+> - 相比传统 DSP UTAU 重采样器（如 Worldline），`MoeSampler` 凭借神经声码器在变调和拉长时自然度提升显著；
+> - 相比无引导神经声码器（`Mo0` / 官方原版），v1.1 属于**克制的细节润色**（拉伸高频与拼缝毛刺有可测改善，但不足以彻底消除大幅度硬拼接断层——要彻底“重画”拼接缝需在声码器前引入独立的 Mel-to-Mel Refiner / Diffusion 网络）；
+> - `g`（共振峰偏移）在频谱层直接生效听感明显，`B`/`t` 引导通道当前缺乏成对监督变换、可控听感较弱；且无法替上游声学模型消除超音域低音嘶哑。
+
+---
+
 ## 三、快速上手
 
 ### 1. 环境准备与单元测试
@@ -104,8 +141,26 @@ python scripts/export_openutau_onnx.py \
 ```
 
 ### 3. 接入 OpenUtau
-- **全局依赖安装**：将生成的 `moe_pc_nsf_hifigan_44.1k_hop512_128bin_v1.oudep` 拖入 OpenUtau 窗口确认安装，并在 44.1k / 128-bin DiffSinger 声库的 `dsconfig.yaml` 中将 `vocoder` 改为 `moe_pc_nsf_hifigan_44.1k_hop512_128bin_v1`（若声库自带 `dsvocoder/` 目录，需先将其移走/备份，并在 OpenUtau 菜单执行 `工具 -> 清除缓存`）。
-- **单声库即插即用**：直接将生成的 `dsvocoder/` 文件夹放入目标 DiffSinger 声库根目录即可自动生效。
+- **DiffSinger 声库（v1.0 声码器）**：
+  - **全局依赖安装**：将 `moe_pc_nsf_hifigan_44.1k_hop512_128bin_v1.oudep` 拖入 OpenUtau 窗口确认安装，并在 44.1k / 128-bin DiffSinger 声库的 `dsconfig.yaml` 中将 `vocoder` 改为 `moe_pc_nsf_hifigan_44.1k_hop512_128bin_v1`（若声库自带 `dsvocoder/` 目录，需先将其移走/备份，并在 OpenUtau 菜单执行 `工具 -> 清除缓存`）。
+  - **单声库即插即用**：直接将 `dsvocoder/` 文件夹放入目标 DiffSinger 声库根目录即可自动生效。
+- **经典 UTAU 声库（v1.1 `MoeSampler` 重采样器）**：
+  - 从 Releases 下载 `MoeSampler_v1.1.0_win-x64.zip`，解压后将 `MoeSampler/` 放入 `文档\OpenUtau\Resamplers\`，重启 OpenUtau 后在 `CLASSIC` 渲染器中选择 `MoeSampler\MoeSampler.exe`（详情见 [openutau_resampler/MoeSampler/README.md](openutau_resampler/MoeSampler/README.md)）。
+
+### 4. v1.1 渲染器引导训练与 ONNX 导出
+```bash
+# 冻结 HiFi-GAN 主干，仅训练 Renderer-Guided pre_moe 修复层
+python scripts/train_path_b_repair.py --steps 2500 --batch_size 8 --crop_frames 64
+
+# 导出 moe_guided_v1.1.onnx + mel_basis.bin 并校验精度
+python scripts/export_guided_v1_1_onnx.py \
+  --ckpt ../exported_v1.1/moe_v1.1_guided_best.ckpt \
+  --config ../exported_v1.1/config.json \
+  --out_dir ../openutau_resampler_pkg
+
+# 四向定量对比评测（Official / v1.0 / v1.1 Mo0 / v1.1 Mo100）
+python scripts/eval_path_b_guided.py
+```
 
 详细操作手册见 [docs/MOE_VOCODER_GUIDE.md](docs/MOE_VOCODER_GUIDE.md)。
 
@@ -121,18 +176,25 @@ MoE-PC-NSF-HiFiGAN/
 │   └── dense_ft_pc_nsf_hifigan.yaml     # 严格单变量 Dense 对照组配置
 ├── models/
 │   └── moe_nsf_hifigan/
-│       ├── moe_layers.py                # V1 帧级 MoE / V2 动态核 / V3 激励门控 + 静态无分支融合推理
-│       └── models.py                    # MoEGenerator（100% 兼容官方主干键名 + Upcycling）
+│       ├── guidance.py                  # v1.1 6 通道声学 G-Buffer 规范与时间对齐 UTAU 退化合成
+│       ├── moe_layers.py                # V1/v1.1 帧级 MoE + 220ms 接缝桥 / V2 动态核 / V3 激励门控 + 静态无分支融合
+│       └── models.py                    # MoEGenerator（100% 兼容官方主干键名 + Upcycling + Guidance）
+├── openutau_resampler/
+│   └── MoeSampler/                      # v1.1 纯 C# (.NET 10) OpenUtau 重采样器（CUDA 守护 + LRU 缓存 + Manifest）
 ├── training/
-│   └── moe_nsf_hifigan_task.py          # MoE Lightning 训练任务（uv 提取、差分学习率、路由热力图）
+│   └── moe_nsf_hifigan_task.py          # MoE v1.0 Lightning 训练任务（uv 提取、差分学习率、路由热力图）
 ├── scripts/
-│   ├── export_openutau_onnx.py          # OpenUtau ONNX (IR8/Opset15) + vocoder.yaml + .oudep 一键打包校验
+│   ├── export_openutau_onnx.py          # v1.0 OpenUtau ONNX (IR8/Opset15) + vocoder.yaml + .oudep 打包校验
+│   ├── train_path_b_repair.py           # v1.1 冻结主干渲染器引导修复训练脚本
+│   ├── export_guided_v1_1_onnx.py       # v1.1 moe_guided_v1.1.onnx + mel_basis.bin 导出与校验
+│   ├── eval_path_b_guided.py            # v1.1 渲染器引导四向定量对比与 A/B Demo 导出
+│   ├── render_phrase_guided.py          # v1.1 多片段整句拼接引导 A/B 演示
 │   ├── eval_ablation_3way.py            # 官方 / Dense FT / MoE V1 三方 9 维度对比评测
 │   ├── eval_full_report.py              # 分频带 / 音准 / 显存评测
 │   ├── benchmark_speed.py               # GPU/CPU 延迟与 RTF 基准测速
 │   └── inspect_dataset.py               # 音频语料体检脚本
 ├── tests/
-│   └── test_moe_vocoder.py              # V1/V2/V3 架构、零残差等价性与显存回归测试
+│   └── test_moe_vocoder.py              # v1.0/v1.1 架构、零残差等价性、引导门控与显存回归测试
 └── docs/
     ├── MOE_VS_OFFICIAL_REPORT.md        # 完整对比实验报告
     ├── MOE_VOCODER_GUIDE.md             # 训练与微调使用手册
@@ -145,7 +207,7 @@ MoE-PC-NSF-HiFiGAN/
 
 ### 共同作者（Authors）
 - **[@Pinkyswear-heart](https://github.com/Pinkyswear-heart)** — 项目发起人、实验方案决策、数据与 OpenUtau 实机联调测试、主观听感评估
-- **Gemini* — MoE-PC-NSF-HiFiGAN 架构设计与核心代码实现、PyTorch 2.x / Lightning 2.x 兼容适配、三方消融评测、无分支静态融合 ONNX 导出及 OpenUtau / CUDA 工程部署
+- **Gemini** — MoE-PC-NSF-HiFiGAN 架构设计与核心代码实现、PyTorch 2.x / Lightning 2.x 兼容适配、三方消融评测、无分支静态融合 ONNX 导出、v1.1 渲染器引导与 `MoeSampler` OpenUtau / CUDA 工程部署
 
 ### 上游项目与致谢
 - 代码基座基于 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders)（MIT License，完整上游许可文本见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；

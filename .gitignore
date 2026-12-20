@@ -177,8 +177,20 @@ cython_debug/
 *.7z
 /demos/
 /exported/
+/exported_v1.1/
 /openutau_vocoder/
+/openutau_resampler_pkg/
+/openutau_resampler/build/
 /segments/
 /wavs/
 /midis/
 /textgrids/
+
+# .NET / C# build artifacts & runtime cache
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+*.moefrq
+mel_basis.bin

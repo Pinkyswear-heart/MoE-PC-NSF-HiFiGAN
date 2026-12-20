@@ -227,6 +227,66 @@ def test_lightning_task_and_vram(device: torch.device):
         )
 
 
+def test_v1_1_renderer_guided_gbuffer(device: torch.device):
+    print("\n[Test 5] Renderer-Guided MoE v1.1 (Path B G-Buffer + UTAU degradation + parity)...")
+    from models.moe_nsf_hifigan import GUIDANCE_DIM, apply_utau_degradation_np
+    import numpy as np
+
+    h_v1 = make_base_h(use_pre_moe=True, moe_init_scale=0.05)
+    h_v2 = make_base_h(
+        use_pre_moe=True,
+        moe_init_scale=0.05,
+        moe_guidance_dim=GUIDANCE_DIM,
+        moe_guidance_dropout=0.0,
+        moe_context_dilation=3,
+    )
+    g1 = MoEGenerator(h_v1).to(device).eval()
+    g2 = MoEGenerator(h_v2).to(device).eval()
+    missing, unexpected = load_pretrained_with_upcycling(g2, g1.state_dict())
+    assert len(unexpected) == 0 and len(missing) > 0
+
+    batch = make_dummy_batch(batch_size=2, frames=48, device=device)
+    guid = torch.randn(2, 48, GUIDANCE_DIM, device=device)
+    with torch.no_grad():
+        y1 = g1(batch["mel"], batch["f0"], voiced=batch["voiced"])
+        y2 = g2(batch["mel"], batch["f0"], voiced=batch["voiced"], guidance=guid)
+    init_diff = (y1 - y2).abs().max().item()
+    assert init_diff < 1e-6, f"V1->V2 Zero-Init warm-start mismatch: {init_diff}"
+
+    # Activate guidance weights and check static vs sparse parity + gradients
+    for blk in g2.pre_moe:
+        blk.router_guidance.weight.data.normal_(0, 0.05)
+        blk.guidance_film.weight.data.normal_(0, 0.05)
+        blk.guidance_gamma.weight.data.normal_(0, 0.05)
+        blk.guidance_context_gate.weight.data.normal_(0, 0.05)
+        blk.context_gamma.data.fill_(0.05)
+    g2.train()
+    y_sp = g2(batch["mel"], batch["f0"], voiced=batch["voiced"], guidance=guid)
+    y_sp.pow(2).mean().backward()
+    assert g2.pre_moe[0].router_guidance.weight.grad.abs().sum() > 0
+    assert g2.pre_moe[0].guidance_film.weight.grad.abs().sum() > 0
+    assert g2.pre_moe[0].guidance_gamma.weight.grad.abs().sum() > 0
+    assert g2.pre_moe[0].guidance_context_gate.weight.grad.abs().sum() > 0
+    assert g2.pre_moe[0].context_gamma.grad.abs().sum() > 0
+
+    with torch.no_grad():
+        g2.train()
+        y_a = g2(batch["mel"], batch["f0"], voiced=batch["voiced"], guidance=guid)
+        g2.eval()
+        y_b = g2(batch["mel"], batch["f0"], voiced=batch["voiced"], guidance=guid)
+    parity = (y_a - y_b).abs().max().item()
+    assert parity < 1e-4, f"V2 static/sparse parity failed: {parity}"
+
+    # Verify UTAU synthetic degradation generates valid non-zero stretch & boundary guidance
+    mel_np = np.random.randn(128, 48).astype(np.float32) * 2.0 - 4.0
+    f0_np = np.full(48, 330.0, dtype=np.float32)
+    v_np = np.ones(48, dtype=np.float32)
+    mel_deg, g_deg = apply_utau_degradation_np(mel_np, f0_np, v_np, prob=1.0, stretch_prob=1.0, splice_prob=1.0)
+    assert mel_deg.shape == (128, 48) and g_deg.shape == (48, GUIDANCE_DIM)
+    assert g_deg[:, 2].max() > 0.1 and g_deg[:, 3].max() > 0.5
+    print(f"  PASS | v1.0->v1.1_diff={init_diff:.2e}, static_parity={parity:.2e}, utau_deg=OK")
+
+
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Running MoE-NSF-HiFiGAN verification suite on device: {device}")
@@ -237,6 +297,7 @@ def main():
     test_zero_init_equivalence(device)
     test_v2_dynamic_conv_and_long_inference(device)
     test_lightning_task_and_vram(device)
+    test_v1_1_renderer_guided_gbuffer(device)
     print("\nALL TESTS PASSED SUCCESSFULLY!")
 
 

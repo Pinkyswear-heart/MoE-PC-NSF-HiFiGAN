@@ -1,3 +1,9 @@
+from .guidance import (
+    GUIDANCE_CHANNELS,
+    GUIDANCE_DIM,
+    apply_utau_degradation_np,
+    compute_base_guidance_np,
+)
 from .moe_layers import (
     AcousticGuidedMoEBlock,
     DynamicResBlock1,
@@ -10,6 +16,10 @@ from .moe_layers import (
 from .models import MoEGenerator, load_pretrained_with_upcycling
 
 __all__ = [
+    "GUIDANCE_CHANNELS",
+    "GUIDANCE_DIM",
+    "apply_utau_degradation_np",
+    "compute_base_guidance_np",
     "ExpertFFN",
     "AcousticGuidedMoEBlock",
     "PitchConditionedDynamicConv1d",

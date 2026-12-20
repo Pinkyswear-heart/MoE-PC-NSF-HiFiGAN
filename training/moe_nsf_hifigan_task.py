@@ -178,12 +178,11 @@ class MoE_nsf_HiFigan_dataset(nsf_HiFigan_dataset):
                 record["audio"] = audio
                 record["spectrogram"] = audio_mel
 
-        audio = np.stack([r["audio"] for r in minibatch if "audio" in r]).astype(np.float32)
-        spectrogram = np.stack(
-            [r["spectrogram"] for r in minibatch if "spectrogram" in r]
-        ).astype(np.float32)
-        f0 = np.stack([r["f0"] for r in minibatch if "f0" in r]).astype(np.float32)
-        voiced = np.stack([r["voiced"] for r in minibatch if "voiced" in r]).astype(np.float32)
+        valid_records = [r for r in minibatch if "audio" in r]
+        audio = np.stack([r["audio"] for r in valid_records]).astype(np.float32)
+        spectrogram = np.stack([r["spectrogram"] for r in valid_records]).astype(np.float32)
+        f0 = np.stack([r["f0"] for r in valid_records]).astype(np.float32)
+        voiced = np.stack([r["voiced"] for r in valid_records]).astype(np.float32)
 
         return {
             "audio": torch.from_numpy(audio).unsqueeze(1),
@@ -406,7 +405,9 @@ class MoE_nsf_HiFigan(nsf_HiFigan):
         ).unsqueeze(-1) + key_a_min
         f0_shift_a = torch.clip(f0[:pc_aug_num] * 2 ** (key_a / 12), max=self.max_f0)
         wav_shift_a = self.generator(
-            x=sample["mel"][:pc_aug_num], f0=f0_shift_a, voiced=voiced_sub
+            x=sample["mel"][:pc_aug_num],
+            f0=f0_shift_a,
+            voiced=voiced_sub,
         )
         mel_shift_a = self.TF.dynamic_range_compression_torch(
             self.TF(wav_shift_a.squeeze(1))

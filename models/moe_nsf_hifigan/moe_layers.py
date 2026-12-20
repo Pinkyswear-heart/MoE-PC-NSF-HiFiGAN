@@ -62,11 +62,13 @@ class ExpertFFN(nn.Module):
 
 class AcousticGuidedMoEBlock(nn.Module):
     """
-    Frame-level Acoustic-Guided Mixture-of-Experts ConvNeXt block (V1).
+    Frame-level Acoustic-Guided / Renderer-Guided Mixture-of-Experts ConvNeXt block (v1.0 / v1.1-Guided).
 
     Placed after ``conv_pre`` (mel frame rate ~86 Hz) and before the first upsampling layer.
-    Uses 1 always-active Shared Expert + N Routed Experts (Top-K) guided by [h_t, log_f0, voiced].
-    Supports zero-init residual scaling (``init_scale=0.0``) for lossless pretrained fine-tuning.
+    Uses 1 always-active Shared Expert + N Routed Experts (Top-K) guided by [h_t, log_f0, voiced]
+    plus optional Renderer Guidance G-Buffer (delta_log_f0, pitch_shift, stretch_ratio,
+    boundary_mask, breathiness, tension) and optional dilated wide-context conv for de-stitching.
+    Supports zero-init residual scaling for lossless pretrained warm-start.
     """
 
     def __init__(
@@ -78,21 +80,62 @@ class AcousticGuidedMoEBlock(nn.Module):
         top_k: int = 2,
         kernel_size: int = 7,
         init_scale: float = 0.0,
+        guidance_dim: int = 0,
+        guidance_dropout: float = 0.2,
+        context_dilation: int = 0,
     ):
         super().__init__()
         self.dim = dim
         self.num_experts = num_experts
         self.top_k = min(top_k, num_experts)
+        self.guidance_dim = int(guidance_dim)
+        self.guidance_dropout = float(guidance_dropout)
+        self.context_dilation = int(context_dilation)
 
         self.dwconv = nn.Conv1d(
             dim, dim, kernel_size=kernel_size, padding=kernel_size // 2, groups=dim
         )
+        if self.context_dilation > 0:
+            self.context_dwconv = nn.Conv1d(
+                dim,
+                dim,
+                kernel_size=kernel_size,
+                padding=(kernel_size // 2) * self.context_dilation,
+                dilation=self.context_dilation,
+                groups=dim,
+            )
+            self.context_pwconv = nn.Conv1d(dim, dim, kernel_size=1)
+            self.context_gamma = nn.Parameter(torch.zeros(dim))
+        else:
+            self.context_dwconv = None
+            self.context_pwconv = None
+            self.context_gamma = None
+
         self.norm = nn.LayerNorm(dim)
 
         # Router receives hidden frame state + normalized log-F0 + voiced mask
         self.router = nn.Linear(dim + 2, num_experts)
         nn.init.normal_(self.router.weight, mean=0.0, std=0.01)
         nn.init.zeros_(self.router.bias)
+
+        # Optional Renderer-Guided G-Buffer conditioning (Zero-Init, bias=False so g=0 is strictly lossless)
+        if self.guidance_dim > 0:
+            self.router_guidance = nn.Linear(self.guidance_dim, num_experts, bias=False)
+            nn.init.zeros_(self.router_guidance.weight)
+            self.guidance_film = nn.Linear(self.guidance_dim, 2 * dim, bias=False)
+            nn.init.zeros_(self.guidance_film.weight)
+            self.guidance_gamma = nn.Linear(self.guidance_dim, dim, bias=False)
+            nn.init.zeros_(self.guidance_gamma.weight)
+            if self.context_dwconv is not None:
+                self.guidance_context_gate = nn.Linear(self.guidance_dim, dim, bias=False)
+                nn.init.zeros_(self.guidance_context_gate.weight)
+            else:
+                self.guidance_context_gate = None
+        else:
+            self.router_guidance = None
+            self.guidance_film = None
+            self.guidance_gamma = None
+            self.guidance_context_gate = None
 
         self.shared_expert = ExpertFFN(dim, shared_hidden)
         self.experts = nn.ModuleList(
@@ -135,24 +178,53 @@ class AcousticGuidedMoEBlock(nn.Module):
         x: torch.Tensor,
         f0: torch.Tensor,
         voiced: Optional[torch.Tensor] = None,
+        guidance: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """
         Args:
             x: (B, C, T)
             f0: (B, T) or (B, 1, T)
             voiced: Optional (B, T) or (B, 1, T), 1.0 = voiced, 0.0 = unvoiced
+            guidance: Optional Renderer Guidance G-Buffer (B, T, guidance_dim)
         """
         B, C, T = x.shape
         log_f0, v = extract_pitch_cond(f0, T, voiced=voiced)
         log_f0 = log_f0.to(dtype=x.dtype)
         v = v.to(dtype=x.dtype)
 
-        h = self.dwconv(x).transpose(1, 2)  # (B, T, C)
-        h = self.norm(h)
+        h_conv = self.dwconv(x)
+        ctx_raw: Optional[torch.Tensor] = None
+        if self.context_dwconv is not None and self.context_gamma is not None:
+            ctx_raw = self.context_dwconv(x)
+            c_scale = self.context_gamma.to(dtype=x.dtype).view(1, -1, 1)
+            h_conv = h_conv + c_scale * ctx_raw
 
-        # 1. Acoustic-guided routing
+        h = self.norm(h_conv.transpose(1, 2))  # (B, T, C)
+
+        # Optional Renderer Guidance FiLM & Routing preparation
+        g: Optional[torch.Tensor] = None
+        if self.guidance_dim > 0:
+            if guidance is None:
+                g = h.new_zeros((B, T, self.guidance_dim))
+            else:
+                g = guidance.to(device=h.device, dtype=h.dtype)
+                if self.training and self.guidance_dropout > 0.0:
+                    # Stochastic guidance dropout so model remains robust when guidance is partial/absent
+                    drop_full = (torch.rand((B, 1, 1), device=h.device) >= (self.guidance_dropout * 0.5)).to(h.dtype)
+                    drop_chan = (
+                        torch.rand((B, 1, self.guidance_dim), device=h.device) >= (self.guidance_dropout * 0.5)
+                    ).to(h.dtype)
+                    g = g * drop_full * drop_chan
+
+            film = self.guidance_film(g)  # (B, T, 2*C)
+            film_scale, film_shift = torch.chunk(film, 2, dim=-1)
+            h = h * (1.0 + film_scale) + film_shift
+
+        # 1. Acoustic / Renderer-guided routing
         router_in = torch.cat([h, log_f0.transpose(1, 2), v.transpose(1, 2)], dim=-1)
         logits = self.router(router_in)  # (B, T, E)
+        if self.router_guidance is not None and g is not None:
+            logits = logits + self.router_guidance(g)
         probs = F.softmax(logits.float(), dim=-1)  # compute routing in fp32 for stability
 
         topk_vals, topk_idx = torch.topk(probs, self.top_k, dim=-1)
@@ -185,8 +257,21 @@ class AcousticGuidedMoEBlock(nn.Module):
 
             routed_out = flat_routed.view(B, T, C)
 
-        scale = self.gamma.to(dtype=x.dtype)
+        scale = self.gamma.to(dtype=x.dtype).view(1, 1, C)
+        if self.guidance_gamma is not None and g is not None:
+            scale = scale + self.guidance_gamma(g)
         out = x + (scale * (shared_out + routed_out)).transpose(1, 2)
+
+        if (
+            self.guidance_context_gate is not None
+            and self.context_pwconv is not None
+            and ctx_raw is not None
+            and g is not None
+        ):
+            # Direct wide-context seam & de-stretch bridge (~220ms receptive field), strictly 0 when g=0
+            ctx_gate = self.guidance_context_gate(g).transpose(1, 2)  # (B, C, T)
+            ctx_feat = self.context_pwconv(F.gelu(ctx_raw))
+            out = out + ctx_gate * ctx_feat
 
         if in_onnx:
             return out, {}
@@ -202,6 +287,10 @@ class AcousticGuidedMoEBlock(nn.Module):
         if T > 1:
             v_fp32 = v.float()
             uv_pair = v_fp32[:, 0, 1:] * v_fp32[:, 0, :-1]  # (B, T-1)
+            if g is not None and self.guidance_dim >= 4:
+                # Allow sharp expert switching at renderer-marked splice boundaries (channel 3)
+                b_mask = g[:, 1:, 3].float().clamp(0.0, 1.0)
+                uv_pair = uv_pair * (1.0 - b_mask)
             diff_sq = (probs[:, 1:, :] - probs[:, :-1, :]).pow(2).sum(dim=-1)
             smooth_loss = (diff_sq * uv_pair).sum() / (uv_pair.sum() + 1e-6)
         else:

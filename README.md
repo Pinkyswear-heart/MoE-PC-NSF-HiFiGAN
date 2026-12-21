@@ -3,7 +3,8 @@
 > **基于 PC-NSF-HiFiGAN 的声学引导混合专家（MoE）歌声声码器架构改进与 OpenUtau 端到端部署**
 
 [![Version](https://img.shields.io/badge/Version-v1.1.0-purple)](https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN/releases)
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0%20(v1.1%2B)-red.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+[![Upstream: MIT](https://img.shields.io/badge/Upstream-MIT-blue.svg)](LICENSE-OPENVPI-MIT)
 [![Base](https://img.shields.io/badge/Base-OpenVPI%20SingingVocoders-blue)](https://github.com/openvpi/SingingVocoders)
 [![Audio](https://img.shields.io/badge/Audio-44.1kHz%20%7C%20128--bin%20Mel%20%7C%20hop%20512-brightgreen)]()
 [![Deploy](https://img.shields.io/badge/OpenUtau-DiffSinger%20%2B%20MoeSampler%20Resampler-orange)]()

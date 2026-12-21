@@ -1,0 +1,31 @@
+[project]
+name = "moe-pc-nsf-hifigan"
+version = "1.1.0"
+description = "Acoustic-Guided & Renderer-Guided MoE-PC-NSF-HiFiGAN Singing Vocoder and OpenUtau MoeSampler Resampler"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE", "LICENSE-OPENVPI-MIT"]
+authors = [
+    { name = "Pinkyswear-heart" },
+    { name = "Gemini" },
+]
+dependencies = [
+    "torch",
+    "torchaudio",
+    "lightning",
+    "librosa",
+    "soundfile",
+    "pyyaml",
+    "click",
+    "tqdm",
+    "einops",
+    "praat-parselmouth",
+    "onnx",
+    "onnxruntime",
+]
+
+[project.urls]
+Homepage = "https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN"
+Repository = "https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN"
+License = "https://github.com/the-shop/mitnc/blob/main/LICENSE"

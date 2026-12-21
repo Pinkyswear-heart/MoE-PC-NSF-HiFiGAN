@@ -1,5 +1,9 @@
 # MoeSampler v1.1 — OpenUtau Resampler
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+[![Upstream: MIT](https://img.shields.io/badge/Upstream-MIT-blue.svg)](../../LICENSE-OPENVPI-MIT)
+[![Weights: CC BY-NC-SA 4.0](https://img.shields.io/badge/Weights-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
 纯 C#（.NET 10）实现的 **Renderer-Guided MoE-PC-NSF-HiFiGAN v1.1** OpenUtau 重采样器（经典 UTAU `CLASSIC` 渲染器协议）。
 
 ## 特性

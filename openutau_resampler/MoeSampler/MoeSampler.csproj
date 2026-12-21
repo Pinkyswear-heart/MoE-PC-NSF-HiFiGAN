@@ -5,7 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>MoeSampler</AssemblyName>
+    <PackageId>MoeSampler</PackageId>
     <Version>1.1.0</Version>
+    <Authors>Pinkyswear-heart; Gemini</Authors>
+    <Copyright>Copyright (c) 2026 Pinkyswear-heart and Contributors</Copyright>
+    <Description>Renderer-Guided MoE-PC-NSF-HiFiGAN v1.1 OpenUtau Resampler (SPDX: LicenseRef-MITNC-1.0)</Description>
+    <RepositoryUrl>https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN</PackageProjectUrl>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Optimize>true</Optimize>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
@@ -13,6 +21,8 @@
     <OpenUtauDir Condition="'$(OpenUtauDir)' == ''">C:\Program Files\OpenUtau</OpenUtauDir>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="" Condition="Exists('..\..\LICENSE')" />
+    <None Include="README.md" Pack="true" PackagePath="" Condition="Exists('README.md')" />
     <Reference Include="Microsoft.ML.OnnxRuntime">
       <HintPath>$(OpenUtauDir)\Microsoft.ML.OnnxRuntime.dll</HintPath>
       <Private>true</Private>

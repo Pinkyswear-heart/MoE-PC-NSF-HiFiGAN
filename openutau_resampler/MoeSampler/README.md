@@ -26,3 +26,7 @@
 dotnet build -c Release -p:OpenUtauDir="C:\Program Files\OpenUtau" -o ..\build
 ```
 编译后将导出的 `moe_guided_v1.1.onnx`、`mel_basis.bin` 以及 `MoeSampler.yaml` 放入同一目录即可运行。
+
+## 许可协议（License）
+- `MoeSampler` 源码与分发包采用 **MIT-NC（MIT Non-Commercial License，非商业用途许可）**，详见仓库根目录 [LICENSE-MIT-NC](../../LICENSE-MIT-NC)，禁止未经书面授权的商业用途；
+- 内置微调模型 `moe_guided_v1.1.onnx` 衍生自 OpenVPI 官方底模，继续遵循 **CC BY-NC-SA 4.0**（附带 `NOTICE.txt` / `NOTICE.zh-CN.txt`）。

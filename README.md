@@ -3,6 +3,7 @@
 > **基于 PC-NSF-HiFiGAN 的声学引导混合专家（MoE）歌声声码器架构改进与 OpenUtau 端到端部署**
 
 [![Version](https://img.shields.io/badge/Version-v1.1.0-purple)](https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN/releases)
+[![License](https://img.shields.io/badge/License-MIT--NC%20(v1.1%2B)-red)](LICENSE-MIT-NC)
 [![Base](https://img.shields.io/badge/Base-OpenVPI%20SingingVocoders-blue)](https://github.com/openvpi/SingingVocoders)
 [![Audio](https://img.shields.io/badge/Audio-44.1kHz%20%7C%20128--bin%20Mel%20%7C%20hop%20512-brightgreen)]()
 [![Deploy](https://img.shields.io/badge/OpenUtau-DiffSinger%20%2B%20MoeSampler%20Resampler-orange)]()
@@ -216,6 +217,10 @@ MoE-PC-NSF-HiFiGAN/
 - 微调实验语料采用公开歌声数据集 [Opencpop](https://wenet.org.cn/opencpop/)。
 
 ## 六、许可协议（License）
-- 本仓库新增代码与文档遵循仓库根目录 [LICENSE](LICENSE)（AGPL-3.0）；
-- 源自 OpenVPI SingingVocoders 的上游代码继续保留其原始 MIT License（见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；
-- 若二次分发基于 OpenVPI 官方预训练权重微调得到的模型权重（`.ckpt` / `.onnx` / `.oudep`），请务必遵守 OpenVPI 原始权重的 **CC BY-NC-SA 4.0** 协议并附带完整致谢与修改声明。
+
+- **v1.1 起本项目采用 MIT-NC（MIT Non-Commercial License，非商业用途许可协议）**：本仓库自 **`v1.1`** 版本起的新增代码（含渲染器引导 MoE 模块、`MoeSampler` 重采样器、训练/导出/评测脚本及文档）遵循 [LICENSE](LICENSE) / [LICENSE-MIT-NC](LICENSE-MIT-NC)：
+  - 允许个人学习、科研及非商业用途免费使用、修改、合并、发布与分发，分发时须保留原始版权与许可声明；
+  - **禁止任何未经版权方事先书面授权的商业用途**（包括但不限于商业贩售、付费歌声合成/音频生产服务、付费 API/SaaS 部署或集成进商业产品）。
+  - *历史版本说明：`v1.0.0` 历史标签发布时沿用了创库初期的 AGPL-3.0 协议；自 `v1.1` 起统一变更为 MIT-NC。*
+- **上游代码许可**：源自 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders) 的上游基座代码继续保留其原始 **MIT License**（见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；
+- **模型权重许可**：基于 OpenVPI 官方预训练底模（`pc_nsf_hifigan_44.1k_hop512_128bin_2025.02`）微调得到的模型权重（`.ckpt` / `.onnx` / `.oudep`）继续遵循 **CC BY-NC-SA 4.0**（非商业性使用-相同方式共享），二次分发须保留原始致谢与修改声明（`NOTICE.txt` / `NOTICE.zh-CN.txt`）。

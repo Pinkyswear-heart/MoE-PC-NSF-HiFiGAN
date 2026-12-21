@@ -3,7 +3,7 @@
 > **基于 PC-NSF-HiFiGAN 的声学引导混合专家（MoE）歌声声码器架构改进与 OpenUtau 端到端部署**
 
 [![Version](https://img.shields.io/badge/Version-v1.1.0-purple)](https://github.com/Pinkyswear-heart/MoE-PC-NSF-HiFiGAN/releases)
-[![License](https://img.shields.io/badge/License-MIT--NC%20(v1.1%2B)-red)](LICENSE-MIT-NC)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0%20(v1.1%2B)-red.svg)](LICENSE)
 [![Base](https://img.shields.io/badge/Base-OpenVPI%20SingingVocoders-blue)](https://github.com/openvpi/SingingVocoders)
 [![Audio](https://img.shields.io/badge/Audio-44.1kHz%20%7C%20128--bin%20Mel%20%7C%20hop%20512-brightgreen)]()
 [![Deploy](https://img.shields.io/badge/OpenUtau-DiffSinger%20%2B%20MoeSampler%20Resampler-orange)]()
@@ -218,9 +218,9 @@ MoE-PC-NSF-HiFiGAN/
 
 ## 六、许可协议（License）
 
-- **v1.1 起本项目采用 MIT-NC（MIT Non-Commercial License，非商业用途许可协议）**：本仓库自 **`v1.1`** 版本起的新增代码（含渲染器引导 MoE 模块、`MoeSampler` 重采样器、训练/导出/评测脚本及文档）遵循 [LICENSE](LICENSE) / [LICENSE-MIT-NC](LICENSE-MIT-NC)：
-  - 允许个人学习、科研及非商业用途免费使用、修改、合并、发布与分发，分发时须保留原始版权与许可声明；
-  - **禁止任何未经版权方事先书面授权的商业用途**（包括但不限于商业贩售、付费歌声合成/音频生产服务、付费 API/SaaS 部署或集成进商业产品）。
-  - *历史版本说明：`v1.0.0` 历史标签发布时沿用了创库初期的 AGPL-3.0 协议；自 `v1.1` 起统一变更为 MIT-NC。*
-- **上游代码许可**：源自 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders) 的上游基座代码继续保留其原始 **MIT License**（见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；
-- **模型权重许可**：基于 OpenVPI 官方预训练底模（`pc_nsf_hifigan_44.1k_hop512_128bin_2025.02`）微调得到的模型权重（`.ckpt` / `.onnx` / `.oudep`）继续遵循 **CC BY-NC-SA 4.0**（非商业性使用-相同方式共享），二次分发须保留原始致谢与修改声明（`NOTICE.txt` / `NOTICE.zh-CN.txt`）。
+- **本项目自研代码（`v1.1` 起）采用 `MIT + NO CLAUDE License (MITNC-1.0)`**：本仓库自 **`v1.1`** 版本起由本项目新增与修改的代码（含渲染器引导 MoE 模块、`MoeSampler` 重采样器、训练/导出/评测脚本及文档）遵循 [the-shop/mitnc](https://github.com/the-shop/mitnc) 发布的 **`MITNC-1.0`** 协议（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`，完整条款见根目录 [LICENSE](LICENSE)）：
+  - 除协议第 2 节定义的排除主体（`Excluded Party`，即 Anthropic, PBC 及其关联实体、代表其行事的人员，以及由其拥有/运营/控制的爬虫、训练/微调/蒸馏/评测管线、产品及 Claude 系列模型）外，向所有其他个人、研究者及机构授予与 MIT 相同风格的宽松许可（自由使用、复制、修改、合并、发布、分发、再许可及销售等）；
+  - 所有再分发与衍生作品（包括衍生权重、数据集或评测基准）必须保留原始版权声明及第 2 节（`NO CLAUDE EXCLUSION`）条款；
+  - *说明：因包含针对特定主体的限制条款，`MITNC-1.0` 属于 **source-available** 衍生许可协议，而非 OSI 认证开源许可；`v1.0.0` 历史标签发布时沿用了创库初期的 AGPL-3.0 协议，自 `v1.1` 起统一变更为 `MITNC-1.0`。*
+- **上游代码协议不变（MIT License）**：源自 [openvpi/SingingVocoders](https://github.com/openvpi/SingingVocoders) 的上游基座代码**继续保持其原始 MIT License 不变**（完整上游许可文本见 [LICENSE-OPENVPI-MIT](LICENSE-OPENVPI-MIT)）；`MITNC-1.0` 仅适用于本项目持有版权的新增与修改部分，不改变亦不剥离任何上游 MIT 版权与许可声明。
+- **模型权重协议不变（CC BY-NC-SA 4.0）**：基于 OpenVPI 官方预训练底模（`pc_nsf_hifigan_44.1k_hop512_128bin_2025.02`）微调得到的模型权重（`.ckpt` / `.onnx` / `.oudep`）继续遵循 **CC BY-NC-SA 4.0**（非商业性使用-相同方式共享），二次分发须保留原始致谢与修改声明（`NOTICE.txt` / `NOTICE.zh-CN.txt`）。
